@@ -374,13 +374,13 @@ class Decoder(nn.Module):
             padding_idx: Token ID used for padding
             
         Returns:
-            Combined mask for target (batch, 1, seq_len, seq_len)
+            Combined mask for target (batch, 1, seq_len, seq_len), True for positions to keep
         """
         # Ensuring input is on the correct device
         if tgt.device != self.device:
             tgt = tgt.to(self.device)
             
-        padding_mask = (tgt == padding_idx).unsqueeze(1).unsqueeze(2)
+        padding_mask = (tgt != padding_idx).unsqueeze(1).unsqueeze(2)
         
         # Look-ahead mask - creating on the same device as the input
         seq_len = tgt.size(1)
@@ -390,7 +390,7 @@ class Decoder(nn.Module):
         )).unsqueeze(0).unsqueeze(0).bool()
         
         # Combining masks
-        return padding_mask | ~look_ahead_mask
+        return padding_mask & look_ahead_mask
 
 class PositionalEncoding(nn.Module):
     """
