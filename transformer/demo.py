@@ -9,7 +9,7 @@ import datetime
 
 # Import configuration and model building functions
 from transformer.config import get_config, get_weights_file_path, get_device_config
-from transformer.simplified_model import build_transformer
+from transformer.model import build_transformer
 
 class TranslationDataset(Dataset):
     """Custom dataset for machine translation"""
