@@ -11,8 +11,8 @@ import json
 from pathlib import Path
 import argparse
 
-from config import get_config, get_weights_file_path, latest_weights_file_path, get_device_config
-from simplified_model import build_transformer
+from transformer.config import get_config, get_weights_file_path, latest_weights_file_path, get_device_config
+from transformer.simplified_model import build_transformer
 
 device = get_device_config()
 

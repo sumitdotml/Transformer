@@ -10,7 +10,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 # Import device configuration function
-from config import get_device_config
+from transformer.config import get_device_config
 
 # Set device using the centralized function
 device = get_device_config()
@@ -1372,7 +1372,7 @@ def create_transformer(config=None) -> Transformer:
     """
     # If no config provided, get default from config.py
     if config is None:
-        from config import get_config
+        from transformer.config import get_config
         config = get_config()
     
     # Prepare and validate configuration

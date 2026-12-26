@@ -8,8 +8,8 @@ import os
 import datetime
 
 # Import configuration and model building functions
-from config import get_config, get_weights_file_path, get_device_config
-from simplified_model import build_transformer
+from transformer.config import get_config, get_weights_file_path, get_device_config
+from transformer.simplified_model import build_transformer
 
 # Set device using the centralized function
 device = get_device_config()
