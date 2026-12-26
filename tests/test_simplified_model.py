@@ -117,3 +117,20 @@ def test_a_source_longer_than_max_seq_len_is_truncated(config):
     encoder_output, _ = model.encoder(["a " * 40])
 
     assert encoder_output.shape == (1, config["max_seq_len"], config["d_model"])
+
+
+def test_a_model_that_memorised_two_sentences_can_generate_them(config):
+    model = build_transformer(config | {"d_model": 32, "d_ff": 64})
+    source = ["a b c", "d e f"]
+    target = torch.tensor([[2, 7, 8, 9, 10, 3], [2, 11, 5, 3, 0, 0]])
+    optimizer = torch.optim.Adam(model.parameters(), lr=3e-3)
+    criterion = nn.NLLLoss(ignore_index=0)
+
+    for _ in range(200):
+        log_probs = model(source, target[:, :-1])
+        loss = criterion(log_probs.flatten(0, 1), target[:, 1:].flatten())
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+    assert model.eval().generate(source, max_len=8).tolist() == target.tolist()
