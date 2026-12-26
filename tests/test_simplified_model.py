@@ -32,3 +32,24 @@ def test_target_padding_gets_no_attention():
         weights = block.self_attention.attention_weights
         assert weights[..., 3:].max() < 1e-6
         torch.testing.assert_close(weights.sum(-1), torch.ones(1, 2, 5))
+
+
+def test_a_standalone_decoder_lives_on_one_device():
+    decoder = make_decoder()
+
+    assert len({tensor.device for tensor in decoder.state_dict().values()}) == 1
+
+
+def test_a_model_moved_with_to_runs_on_the_new_device():
+    decoder = make_decoder().to("meta")
+    target = torch.tensor([[5, 6, 7]], device="meta")
+
+    output = decoder(
+        target,
+        torch.randn(1, 3, 16, device="meta"),
+        None,
+        decoder.create_target_mask(target),
+    )
+
+    assert output.device.type == "meta"
+    assert output.shape == (1, 3, 16)
