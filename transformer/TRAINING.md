@@ -242,7 +242,7 @@ After training, we can use the trained model for inference in two ways:
 ### 1. Using the timestamp-based paths:
 
 ```python
-from transformer.simplified_model import build_transformer
+from transformer.model import build_transformer
 from transformer.config import get_config, get_device_config
 import torch
 
@@ -267,7 +267,7 @@ print(japanese_translation)
 ### 2. Using the standard paths from config:
 
 ```python
-from transformer.simplified_model import build_transformer
+from transformer.model import build_transformer
 from transformer.config import get_config, get_device_config, get_weights_file_path
 import torch
 

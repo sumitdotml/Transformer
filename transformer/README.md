@@ -4,14 +4,14 @@ This directory contains the code for the Transformer model.
 
 ## Files
 
-- `model.py`: Contains the Transformer class.
+- `annotated_model.py`: Contains the original Transformer class with detailed comments.
 - `test.py`: A basic test file to test whether the model is working as expected.
-- `simplified_model.py`: A clean, modular implementation of the transformer architecture that's easier to understand than the original.
+- `model.py`: A clean, modular implementation of the transformer architecture that's easier to understand than the original.
 - `demo_inference.py`: Shows the basic functionality of the model by generating sequences and exploring the model's output shapes.
 - `demo.py`: A more comprehensive demo that sets up a small translation training task using a subset of the WMT14 dataset.
 - `visualization_simple.py`: Tools to visualize key components of the transformer, including attention patterns and positional encodings.
 
-The simplified model successfully implements the core transformer architecture with:
+The model in `model.py` successfully implements the core transformer architecture with:
 
 - Pre-norm residual connections for better training stability
 - Modular components with clear interfaces
