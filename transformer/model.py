@@ -9,15 +9,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-# Import device configuration function
-from transformer.config import get_device_config
+from transformers import AutoTokenizer, PreTrainedTokenizerFast
 
-# Set device using the centralized function
-device = get_device_config()
-from transformers import (
-    AutoTokenizer,
-    PreTrainedTokenizerFast,
-)  # Import from transformers
+from transformer.config import get_device_config
 
 DEFAULT_TOKENIZER_NAME = "bert-base-uncased"
 
@@ -27,12 +21,11 @@ class InputEmbedding(nn.Module):
         self,
         d_model: int,
         tokenizer_name: str,
-        device: torch.device = device,
+        device: Optional[torch.device] = None,
         max_length: Optional[int] = None,
     ):
         super().__init__()
         self.d_model = d_model
-        self.device = device
         self.max_length = max_length  # Store max_length
 
         # Load the tokenizer
@@ -54,7 +47,7 @@ class InputEmbedding(nn.Module):
             # the model's token embeddings matrix: model.resize_token_embeddings(len(tokenizer))
 
         self.padding_token_id = self.tokenizer.pad_token_id
-        self.vocab_size = self.tokenizer.vocab_size  # Get vocab size from HF tokenizer
+        self.vocab_size = len(self.tokenizer)  # vocab_size alone would miss an added pad token
 
         print(f"InputEmbedding: Loaded Tokenizer '{tokenizer_name}'")
         print(
@@ -121,8 +114,7 @@ class InputEmbedding(nn.Module):
         
         # Get encoding and ensure it's on the right device
         encoding = self.tokenizer(**tokenizer_args)
-        if encoding["input_ids"].device != self.device:
-            encoding = {k: v.to(self.device) for k, v in encoding.items()}
+        encoding = {k: v.to(self.embedding.weight.device) for k, v in encoding.items()}
 
         input_ids_tensor = encoding["input_ids"]  # Shape: (batch_size, seq_len)
         attention_mask_tensor = encoding[
@@ -195,7 +187,7 @@ class PositionalEncoding(nn.Module):
         d_model: int,
         dropout: float,
         max_len: int = 5000,  # Maximum possible sequence length
-        device: torch.device = device,
+        device: Optional[torch.device] = None,
     ):
         """
         Initializes the PositionalEncoding layer.
@@ -211,23 +203,22 @@ class PositionalEncoding(nn.Module):
         self.d_model = d_model
         self.dropout = nn.Dropout(p=dropout)
         self.max_len = max_len
-        self.device = device
 
         try:
             # Try to create directly on the target device
             # --- Pre-compute the positional encoding matrix ---
             # Shape: (max_len, d_model)
-            pe = torch.zeros(max_len, d_model, device=self.device)
+            pe = torch.zeros(max_len, d_model, device=device)
 
             # Position indices: (max_len, 1)
             position = torch.arange(
-                0, max_len, dtype=torch.float, device=self.device
+                0, max_len, dtype=torch.float, device=device
             ).unsqueeze(1)
 
             # Calculate the division term: (d_model / 2)
             # Formula: 1 / (10000^(2i / d_model)) -> log space -> exp(- (2i / d_model) * log(10000))
             div_term = torch.exp(
-                torch.arange(0, d_model, 2, dtype=torch.float, device=self.device)
+                torch.arange(0, d_model, 2, dtype=torch.float, device=device)
                 * (-math.log(10000.0) / d_model)
             )
         except RuntimeError as e:
@@ -253,7 +244,7 @@ class PositionalEncoding(nn.Module):
         # but are not updated by the optimizer. They are saved with the model
         # and moved to the correct device automatically with .to(device).
         # Ensure it's on the target device
-        self.register_buffer("pe", pe.to(self.device))
+        self.register_buffer("pe", pe.to(device))
         
         print(
             f"PositionalEncoding: Pre-computed 'pe' buffer with shape {self.pe.shape}"
@@ -283,11 +274,6 @@ class PositionalEncoding(nn.Module):
                 f"was initialized with."
             )
 
-        # Ensure the PE buffer is on the same device as the input
-        if self.pe.device != x.device:
-            print(f"Moving positional encoding from {self.pe.device} to {x.device}")
-            self.pe = self.pe.to(x.device)
-
         # Add the pre-computed positional encoding.
         # We take only the first 'seq_len' positions from the pre-computed matrix.
         # self.pe shape: (1, max_len, d_model)
@@ -306,12 +292,11 @@ class MultiHeadAttention(nn.Module):
         d_model: int,
         # mask: torch.Tensor | None, # mask should be passed in the forward method
         dropout: float,
-        device: torch.device = device,
+        device: Optional[torch.device] = None,
     ) -> None:
         super().__init__()
         self.num_heads = num_heads
         self.d_model = d_model
-        self.device = device
         assert (
             d_model % num_heads == 0
         ), f"""
@@ -355,7 +340,6 @@ Model dim: {d_model}, Number of heads: {num_heads}"""
         value,
         dropout: Optional[nn.Dropout],
         mask=None,
-        device: torch.device = "cpu",
     ) -> Tuple[torch.Tensor, torch.Tensor]:  # Return weights too
         batch_size, num_heads, seq_len_q, d_k = query.shape
         seq_len_k = key.shape[2]
@@ -364,7 +348,7 @@ Model dim: {d_model}, Number of heads: {num_heads}"""
         # attn_scores shape: (batch_size, num_heads, seq_len_q, seq_len_k)
 
         if mask is not None:
-            mask = mask.to(device)
+            mask = mask.to(attn_scores.device)
 
             # The mask needs to be broadcastable to attn_scores shape.
             # Common valid shapes include:
@@ -439,7 +423,6 @@ Model dim: {d_model}, Number of heads: {num_heads}"""
             value=value,
             dropout=self.dropout,
             mask=mask,
-            device=self.device,
         )
 
         H = torch.transpose(output, 1, 2).contiguous()
@@ -482,11 +465,10 @@ class ResidualConnection(nn.Module):
             2. The layer normalization (LayerNorm(residual_connection))
     """
 
-    def __init__(self, droput: float, d_model: int, device: torch.device = device):
+    def __init__(self, dropout: float, d_model: int, device: Optional[torch.device] = None):
         super().__init__()
-        self.device = device
-        self.norm = LayerNorm(d_model)
-        self.dropout = nn.Dropout(droput)
+        self.norm = LayerNorm(d_model, device)
+        self.dropout = nn.Dropout(dropout)
 
     def forward(self, x: torch.Tensor, sublayer: nn.Module):
         """
@@ -554,13 +536,13 @@ class LayerNorm(nn.Module):
         - To compensate for potential information loss during standardization
     """
 
-    def __init__(self, d_model: int) -> None:
+    def __init__(self, d_model: int, device: Optional[torch.device] = None) -> None:
         super().__init__()
         self.epsilon = 1e-5
         # Learnable parameter for scale
-        self.gamma = nn.Parameter(torch.ones(d_model))
+        self.gamma = nn.Parameter(torch.ones(d_model, device=device))
         # Learnable parameter for shift
-        self.beta = nn.Parameter(torch.zeros(d_model))
+        self.beta = nn.Parameter(torch.zeros(d_model, device=device))
 
     def forward(self, x):
         mean_x = torch.mean(x, dim=-1, keepdim=True)
@@ -603,13 +585,11 @@ class FeedForward(nn.Module):
     """
 
     def __init__(
-        self, d_model: int, d_ff: int, dropout: float, device: torch.device = device
+        self, d_model: int, d_ff: int, dropout: float, device: Optional[torch.device] = None
     ) -> None:
         super().__init__()
         self.d_model = d_model
         self.d_ff = d_ff
-        self.dropout = dropout
-        self.device = device
 
         self.linear_1 = nn.Linear(in_features=d_model, out_features=d_ff, device=device)
         self.linear_2 = nn.Linear(in_features=d_ff, out_features=d_model, device=device)
@@ -636,10 +616,8 @@ class EncoderBlock(nn.Module):
         self_attn_block: MultiHeadAttention,
         feed_forward_block: FeedForward,
         residual_connections: nn.ModuleList,
-        device: torch.device = device,
     ) -> None:
         super().__init__()
-        self.device = device
         self.self_attn_block = self_attn_block
         self.feed_forward_block = feed_forward_block
         self.residual_connections = residual_connections
@@ -705,8 +683,7 @@ class Encoder(nn.Module):
         self, 
         input_embedding: InputEmbedding,
         positional_encoding: PositionalEncoding,
-        layers: nn.ModuleList,
-        device: torch.device = device
+        layers: nn.ModuleList
     ):
         """
         Initializes the Encoder stack.
@@ -715,10 +692,8 @@ class Encoder(nn.Module):
             input_embedding: Embedding layer for inputs
             positional_encoding: Positional encoding layer
             layers: List of encoder blocks
-            device: Device to run on
         """
         super().__init__()
-        self.device = device
         self.n_layers = len(layers)
 
         # Input processing layers
@@ -788,21 +763,19 @@ class Encoder(nn.Module):
             encoder_block = EncoderBlock(
                 self_attn_block=self_attn,
                 feed_forward_block=feed_forward,
-                residual_connections=residual_connections,
-                device=device
+                residual_connections=residual_connections
             )
             encoder_blocks.append(encoder_block)
         
         return cls(
             input_embedding=input_embedding,
             positional_encoding=positional_encoding,
-            layers=encoder_blocks,
-            device=device
+            layers=encoder_blocks
         )
 
     def forward(
         self, input_texts: List[str], return_last_layer_attn_weights: bool = False
-    ) -> Tuple[torch.Tensor, torch.Tensor]:
+    ) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
         """
         Forward pass for the entire Encoder stack.
 
@@ -812,9 +785,10 @@ class Encoder(nn.Module):
                                              from the final EncoderBlock.
             
         Returns:
-            Tuple[torch.Tensor, torch.Tensor]:
+            Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
                 - The encoded output tensor of shape (batch_size, seq_len, d_model).
                 - The padding mask for the encoder output
+                - Self-attention weights of the last layer (if requested)
         """
         # 1. Getting embeddings and the padding mask
         # embeddings: (batch, seq_len, d_model)
@@ -844,7 +818,7 @@ class Encoder(nn.Module):
                 last_layer_attn_weights = attn_weights
 
         print(f"Encoder.forward: Final Output shape: {x.shape}")
-        return x, padding_mask
+        return x, padding_mask, last_layer_attn_weights
 
     # Exposing tokenizer for testing convenience
     @property
@@ -954,11 +928,9 @@ class Decoder(nn.Module):
         self, 
         target_embedding: nn.Embedding,
         positional_encoding: PositionalEncoding,
-        blocks: nn.ModuleList,
-        device: torch.device
+        blocks: nn.ModuleList
     ) -> None:
         super().__init__()
-        self.device = device
         self.n_layers = len(blocks)
         
         # Input processing layers
@@ -1028,9 +1000,9 @@ class Decoder(nn.Module):
             )
             
             # Create layer normalization layers
-            norm1 = LayerNorm(config['d_model'])
-            norm2 = LayerNorm(config['d_model'])
-            norm3 = LayerNorm(config['d_model'])
+            norm1 = LayerNorm(config['d_model'], device)
+            norm2 = LayerNorm(config['d_model'], device)
+            norm3 = LayerNorm(config['d_model'], device)
             
             # Create and add decoder block
             decoder_block = DecoderBlock(
@@ -1047,8 +1019,7 @@ class Decoder(nn.Module):
         return cls(
             target_embedding=target_embedding,
             positional_encoding=positional_encoding,
-            blocks=decoder_blocks,
-            device=device
+            blocks=decoder_blocks
         )
 
     def forward(
@@ -1121,7 +1092,7 @@ class Decoder(nn.Module):
         x = self.positional_encoding(embed_scaled)
         
         # Create causal mask (to prevent attending to future tokens)
-        self.look_ahead_mask = self._create_look_ahead_mask(seq_len)
+        self.look_ahead_mask = self._create_look_ahead_mask(seq_len, target_token_ids.device)
         
         # Combine padding and causal masks if needed
         self.combined_target_mask = (
@@ -1132,17 +1103,18 @@ class Decoder(nn.Module):
         
         return x
         
-    def _create_look_ahead_mask(self, size: int) -> torch.Tensor:
+    def _create_look_ahead_mask(self, size: int, device: torch.device) -> torch.Tensor:
         """
         Create a mask to prevent attending to future tokens.
         
         Args:
             size: Sequence length
+            device: Device of the target tokens
             
         Returns:
             Boolean mask tensor [1, 1, size, size]
         """
-        mask = torch.ones(size, size, device=self.device, dtype=torch.bool)
+        mask = torch.ones(size, size, device=device, dtype=torch.bool)
         mask = torch.triu(mask, diagonal=1)  # Upper triangle (True where j > i)
         return mask.unsqueeze(0).unsqueeze(0)  # Add batch and head dims
 
@@ -1271,7 +1243,7 @@ class Transformer(nn.Module):
             cross_attn_weights: Cross-attention weights (if requested)
         """
         # 1. Encode source texts
-        encoder_output, encoder_padding_mask = self.encoder(source_texts)
+        encoder_output, encoder_padding_mask, _ = self.encoder(source_texts)
         
         # 2. Create target padding mask
         target_padding_mask = self._create_target_padding_mask(
@@ -1327,7 +1299,7 @@ class Transformer(nn.Module):
         device = next(self.parameters()).device
         
         # Encode the source texts
-        encoder_output, encoder_padding_mask = self.encoder(source_texts)
+        encoder_output, encoder_padding_mask, _ = self.encoder(source_texts)
         
         # Initialize with start symbol
         target_ids = torch.ones(batch_size, 1, dtype=torch.long, device=device) * start_symbol_id
@@ -1391,12 +1363,12 @@ def _prepare_config(config: dict) -> dict:
     config = config.copy()
     
     # Set up device using the centralized function
-    config['device'] = get_device_config()
+    config['device'] = config.get('device') or get_device_config()
     
     # Set defaults for optional parameters
-    config.setdefault('n_encoder_layers', 6)
-    config.setdefault('n_decoder_layers', 6)
-    config.setdefault('max_len_pe', 512)  # Default max length for positional encoding
+    config.setdefault('n_encoder_layers', config.get('num_layers', 6))
+    config.setdefault('n_decoder_layers', config.get('num_layers', 6))
+    config.setdefault('max_len_pe', config.get('max_seq_len', 512))  # Default max length for positional encoding
     
     # Get tokenizer and set target_vocab_size if not provided
     if 'target_vocab_size' not in config and 'tokenizer_name' in config:
