@@ -12,7 +12,7 @@ This directory contains the code for the Transformer model.
 - `dataset.py`: The translation dataset that `train.py` and `demo.py` use.
 - `training_utils.py`: The evaluation loop and the timestamp helper that `train.py` and `demo.py` share.
 - `train.py`: Trains the model for translation. The details are in [TRAINING.md](./TRAINING.md).
-- `demo.py`: A more comprehensive demo that sets up a small translation training task using a subset of the WMT14 dataset.
+- `demo.py`: A more comprehensive demo that sets up a small translation training task using a subset of the opus-100 dataset.
 - `visualization.py`: Tools to visualize key components of the transformer, including attention patterns and positional encodings.
 
 The model in `model.py` successfully implements the core transformer architecture with:
@@ -30,7 +30,7 @@ When running the visualization script, it generated several visualization files:
 The demonstration shows that the model can:
 
 - Process raw text input directly
-- Generate sequences with beam search
+- Generate sequences with greedy decoding
 - Properly handle masking for attention
 - Maintain the correct tensor shapes throughout the network
 
