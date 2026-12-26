@@ -8,18 +8,7 @@ from typing import List, Tuple, Optional
 from transformer.model import Transformer, Encoder, Decoder, ProjectionLayer, InputEmbedding, PositionalEncoding # Import all needed
 from transformer.config import get_device_config
 
-# Try to use the configured device, but fall back to CPU if there are issues
-try:
-    device = get_device_config()
-    # Test device with a small operation to ensure it's working
-    test_tensor = torch.zeros(1, device=device)
-    test_tensor = test_tensor + 1
-except Exception as e:
-    print(f"Error initializing device: {e}")
-    print("Forcing CPU device for testing")
-    device = torch.device("cpu")
-
-print(f"--- Testing on device: {device} ---")
+device = get_device_config()
 
 # --- Test Configuration ---
 TEST_CONFIG = {
@@ -286,19 +275,10 @@ def test_transformer_gradient_flow():
 
 # --- Run Tests ---
 if __name__ == "__main__":
-    # Make sure model.py is saved with the modifications for returning weights
-    try:
-        test_transformer_forward_shape()
-        test_transformer_batch_independence()
-        test_encoder_padding_in_cross_attn()
-        test_causal_mask_effectiveness()
-        test_transformer_gradient_flow()
-        print("\n--- All Transformer Tests Completed Successfully ---")
-    except AssertionError as e:
-        print(f"\n--- TEST FAILED ---")
-        print(e)
-    except Exception as e:
-        print(f"\n--- UNEXPECTED ERROR DURING TESTING ---")
-        print(e)
-        import traceback
-        traceback.print_exc()
+    print(f"--- Testing on device: {device} ---")
+    test_transformer_forward_shape()
+    test_transformer_batch_independence()
+    test_encoder_padding_in_cross_attn()
+    test_causal_mask_effectiveness()
+    test_transformer_gradient_flow()
+    print("\n--- All Transformer Tests Completed Successfully ---")

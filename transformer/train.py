@@ -13,8 +13,6 @@ import argparse
 from transformer.config import get_config, get_weights_file_path, latest_weights_file_path, get_device_config
 from transformer.simplified_model import build_transformer
 
-device = get_device_config()
-
 class TranslationDataset(Dataset):
     """Custom dataset for machine translation"""
     
@@ -203,7 +201,7 @@ def save_training_state(config, model, optimizer, train_losses, val_losses, epoc
     
     return model_path, checkpoint_path, standard_model_path
 
-def load_training_state(checkpoint_path, model, optimizer):
+def load_training_state(checkpoint_path, model, optimizer, device):
     """Load model checkpoint and training state"""
     print(f"Loading checkpoint from {checkpoint_path}")
     checkpoint = torch.load(checkpoint_path, map_location=device)
@@ -281,38 +279,18 @@ def main():
     # Creating output directories
     timestamp = get_timestamp()
     
-    # Using outputs folder for all outputs
-    root_dir = config["root_dir"]
-    outputs_dir = os.path.join(root_dir, "outputs")
-    training_output_dir = os.path.join(outputs_dir, "training")
-    
     # Creating timestamped run directory
-    output_dir = os.path.join(training_output_dir, f"{timestamp}_{args.lang_pair}")
+    output_dir = os.path.join(config["training_dir"], f"{timestamp}_{args.lang_pair}")
     weights_dir = os.path.join(output_dir, "weights")
     plots_dir = os.path.join(output_dir, "plots")
     logs_dir = os.path.join(output_dir, "logs")
     
-    for directory in [outputs_dir, training_output_dir, output_dir, weights_dir, plots_dir, logs_dir]:
+    for directory in [weights_dir, plots_dir, logs_dir]:
         os.makedirs(directory, exist_ok=True)
-    
-    # Creating a copy of the config for saving to file
-    # Stripping absolute paths to avoid leaking system details
-    config_for_saving = config.copy()
-    for key in config_for_saving:
-        if isinstance(config_for_saving[key], str) and os.path.isabs(config_for_saving[key]):
-            # Replacing absolute paths with relative ones
-            config_for_saving[key] = os.path.basename(config_for_saving[key])
-        elif isinstance(config_for_saving[key], dict):
-            # Handling nested dictionaries like language_pairs
-            for sub_key, sub_value in config_for_saving[key].items():
-                if isinstance(sub_value, dict):
-                    for k, v in sub_value.items():
-                        if isinstance(v, str) and os.path.isabs(v):
-                            config_for_saving[key][sub_key][k] = os.path.basename(v)
     
     # Saving config to output directory
     with open(os.path.join(output_dir, "config.json"), "w") as f:
-        json.dump(config_for_saving, f, indent=2)
+        json.dump(config, f, indent=2)
     
     # Loading dataset
     print("Loading dataset...")

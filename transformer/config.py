@@ -1,9 +1,6 @@
 from pathlib import Path
 import os
 
-# Get the project root directory
-PROJECT_ROOT = Path(__file__).parent.parent.absolute()
-
 def get_config():
     """
     Returns default configuration parameters for the transformer model.
@@ -27,12 +24,12 @@ def get_config():
         "clip_grad": 1.0,      # Gradient clipping value
         "num_workers": 2,      # Data loader workers
         
-        # Paths - using absolute paths for clarity
-        "root_dir": str(PROJECT_ROOT),
-        "model_folder": str(PROJECT_ROOT / "outputs" / "weights"),
+        # Paths - relative to the directory the command is run from
+        "training_dir": os.path.join("outputs", "training"),
+        "model_folder": os.path.join("outputs", "weights"),
         "model_basename": "transformer_",
         "preload": "latest",
-        "demo_dir": str(PROJECT_ROOT / "outputs" / "demo"),
+        "demo_dir": os.path.join("outputs", "demo"),
         "demo_basename": "transformer_demo_",
         
         # Language-specific configurations
