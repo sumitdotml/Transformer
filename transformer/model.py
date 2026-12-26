@@ -11,7 +11,7 @@ import torch.nn.functional as F
 
 from transformers import AutoTokenizer, PreTrainedTokenizerFast
 
-from transformer.config import get_device_config
+from transformer.config import get_config, get_device_config
 
 DEFAULT_TOKENIZER_NAME = "bert-base-uncased"
 
@@ -1344,7 +1344,6 @@ def create_transformer(config=None) -> Transformer:
     """
     # If no config provided, get default from config.py
     if config is None:
-        from transformer.config import get_config
         config = get_config()
     
     # Prepare and validate configuration

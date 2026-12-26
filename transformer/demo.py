@@ -11,9 +11,6 @@ import datetime
 from transformer.config import get_config, get_weights_file_path, get_device_config
 from transformer.simplified_model import build_transformer
 
-# Set device using the centralized function
-device = get_device_config()
-
 class TranslationDataset(Dataset):
     """Custom dataset for machine translation"""
     
@@ -132,6 +129,8 @@ def get_timestamp():
     return datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
 
 def main():
+    device = get_device_config()
+    
     # Loading configuration
     config = get_config()
     

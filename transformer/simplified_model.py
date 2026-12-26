@@ -5,7 +5,7 @@ import torch.nn.functional as F
 from typing import Optional, List
 from transformers import AutoTokenizer
 
-from transformer.config import get_device_config
+from transformer.config import get_config, get_device_config
 
 class LayerNormalization(nn.Module):
     """
@@ -639,7 +639,6 @@ def build_transformer(config=None):
     """
     # If no config provided, getting default from config.py
     if config is None:
-        from transformer.config import get_config
         config = get_config()
     
     target_device = config.get('device') or get_device_config()

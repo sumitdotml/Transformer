@@ -23,8 +23,6 @@ def small_run(monkeypatch, tmp_path, tokenizer_path):
         "max_seq_len": 8,
         "num_workers": 0,
         "language_pairs": {},
-        "root_dir": str(tmp_path),
-        "model_folder": str(tmp_path / "weights"),
     }
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(train, "get_config", lambda: dict(settings))
@@ -55,8 +53,8 @@ def test_training_ends_with_the_weights_of_the_best_epoch(
 
     small_run("--epochs", "4")
 
-    final = torch.load(tmp_path / "weights" / "transformer_final.pt")
-    best = torch.load(tmp_path / "weights" / "transformer_3.pt")
+    final = torch.load(tmp_path / "outputs" / "weights" / "transformer_final.pt")
+    best = torch.load(tmp_path / "outputs" / "weights" / "transformer_3.pt")
     assert all(torch.equal(final[name], best[name]) for name in best)
 
 
