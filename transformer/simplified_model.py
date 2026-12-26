@@ -7,8 +7,6 @@ from transformers import AutoTokenizer
 
 from transformer.config import get_device_config
 
-device = get_device_config()
-
 class LayerNormalization(nn.Module):
     """
     Layer normalization module (with learnable parameters)
@@ -147,19 +145,11 @@ class Encoder(nn.Module):
                  max_len_pe: int = None):
         super().__init__()
         
-        # Determining appropriate device
-        self.device = device  # Using the centralized device configuration
-        
         # Using provided max_len_pe or defaulting to seq_len
         max_len_pe = max_len_pe or seq_len
         
-        # Input embeddings - wrapping in try-except for robust device handling
-        try:
-            self.embedding = nn.Embedding(vocab_size, d_model, device=self.device)
-        except RuntimeError as e:
-            print(f"Warning: Could not create embedding directly on {self.device}: {e}")
-            print("Creating embedding on CPU and moving to target device")
-            self.embedding = nn.Embedding(vocab_size, d_model).to(self.device)
+        # Input embeddings
+        self.embedding = nn.Embedding(vocab_size, d_model)
         
         # Positional encoding
         self.positional_encoding = PositionalEncoding(d_model, max_len_pe, dropout)
@@ -204,8 +194,7 @@ class Encoder(nn.Module):
             return self.forward_text(x)
             
         # Ensuring input is on the correct device
-        if x.device != self.device:
-            x = x.to(self.device)
+        x = x.to(self.embedding.weight.device)
             
         # Token embeddings 
         x = self.embedding(x) * math.sqrt(self.embedding.embedding_dim)
@@ -231,7 +220,7 @@ class Encoder(nn.Module):
         )
         
         # Ensuring encoded tensors are on the correct device
-        encoding = {k: v.to(self.device) for k, v in encoding.items()}
+        encoding = {k: v.to(self.embedding.weight.device) for k, v in encoding.items()}
         
         # Extracting token IDs and attention mask
         input_ids = encoding["input_ids"]
@@ -293,19 +282,11 @@ class Decoder(nn.Module):
                  max_len_pe: int = None):
         super().__init__()
         
-        self.device = device 
-        
         # Using provided max_len_pe or defaulting to seq_len
         max_len_pe = max_len_pe or seq_len
         
-        # Input embeddings - wrapping in try-except for robust device handling
-        try:
-            # Trying to create embeddings directly on target device
-            self.embedding = nn.Embedding(vocab_size, d_model, device=self.device)
-        except RuntimeError as e:
-            print(f"Warning: Could not create decoder embedding directly on {self.device}: {e}")
-            print("Creating embedding on CPU and moving to target device")
-            self.embedding = nn.Embedding(vocab_size, d_model).to(self.device)
+        # Input embeddings
+        self.embedding = nn.Embedding(vocab_size, d_model)
         
         # Positional encoding
         self.positional_encoding = PositionalEncoding(d_model, max_len_pe, dropout)
@@ -343,14 +324,13 @@ class Decoder(nn.Module):
             Decoder output
         """
         # Ensuring inputs are on the correct device
-        if x.device != self.device:
-            x = x.to(self.device)
-        if encoder_output.device != self.device:
-            encoder_output = encoder_output.to(self.device)
-        if src_mask is not None and src_mask.device != self.device:
-            src_mask = src_mask.to(self.device)
-        if tgt_mask is not None and tgt_mask.device != self.device:
-            tgt_mask = tgt_mask.to(self.device)
+        device = self.embedding.weight.device
+        x = x.to(device)
+        encoder_output = encoder_output.to(device)
+        if src_mask is not None:
+            src_mask = src_mask.to(device)
+        if tgt_mask is not None:
+            tgt_mask = tgt_mask.to(device)
             
         # Token embeddings
         x = self.embedding(x) * math.sqrt(self.embedding.embedding_dim)
@@ -376,10 +356,6 @@ class Decoder(nn.Module):
         Returns:
             Combined mask for target (batch, 1, seq_len, seq_len), True for positions to keep
         """
-        # Ensuring input is on the correct device
-        if tgt.device != self.device:
-            tgt = tgt.to(self.device)
-            
         padding_mask = (tgt != padding_idx).unsqueeze(1).unsqueeze(2)
         
         # Look-ahead mask - creating on the same device as the input
@@ -399,21 +375,11 @@ class PositionalEncoding(nn.Module):
     def __init__(self, d_model: int, max_seq_len: int, dropout: float):
         super().__init__()
         self.dropout = nn.Dropout(dropout)
-        self.device = device 
         
-        try:
-            # Trying to create positional encoding on the target device
-            # Creating positional encoding matrix
-            pe = torch.zeros(max_seq_len, d_model, device=self.device)
-            position = torch.arange(0, max_seq_len, dtype=torch.float, device=self.device).unsqueeze(1)
-            div_term = torch.exp(torch.arange(0, d_model, 2, dtype=torch.float, device=self.device) * (-math.log(10000.0) / d_model))
-        except RuntimeError as e:
-            # Falling back to CPU if device creation fails
-            print(f"Warning: Could not create positional encoding on {self.device}: {e}")
-            print("Creating on CPU and moving to target device")
-            pe = torch.zeros(max_seq_len, d_model)
-            position = torch.arange(0, max_seq_len, dtype=torch.float).unsqueeze(1)
-            div_term = torch.exp(torch.arange(0, d_model, 2, dtype=torch.float) * (-math.log(10000.0) / d_model))
+        # Creating positional encoding matrix
+        pe = torch.zeros(max_seq_len, d_model)
+        position = torch.arange(0, max_seq_len, dtype=torch.float).unsqueeze(1)
+        div_term = torch.exp(torch.arange(0, d_model, 2, dtype=torch.float) * (-math.log(10000.0) / d_model))
         
         # Applying sine to even indices
         pe[:, 0::2] = torch.sin(position * div_term)
@@ -425,7 +391,7 @@ class PositionalEncoding(nn.Module):
         pe = pe.unsqueeze(0)
         
         # Registering as buffer (not a model parameter)
-        self.register_buffer('pe', pe.to(self.device))
+        self.register_buffer('pe', pe)
         
     def forward(self, x):
         """
@@ -437,11 +403,6 @@ class PositionalEncoding(nn.Module):
         Returns:
             Embeddings with positional information
         """
-        # Ensuring PE buffer is on the same device as the input
-        if self.pe.device != x.device:
-            print(f"Moving positional encoding from {self.pe.device} to {x.device}")
-            self.pe = self.pe.to(x.device)
-            
         x = x + self.pe[:, :x.size(1), :].requires_grad_(False)
         return self.dropout(x)
 
@@ -451,15 +412,7 @@ class ProjectionLayer(nn.Module):
     """
     def __init__(self, d_model: int, vocab_size: int):
         super().__init__()
-        self.device = device 
-        
-        # Trying to create projection layer on the target device
-        try:
-            self.proj = nn.Linear(d_model, vocab_size, device=self.device)
-        except RuntimeError as e:
-            print(f"Warning: Could not create projection layer directly on {self.device}: {e}")
-            print("Creating projection layer on CPU and moving to target device")
-            self.proj = nn.Linear(d_model, vocab_size).to(self.device)
+        self.proj = nn.Linear(d_model, vocab_size)
         
     def forward(self, x):
         """
@@ -471,10 +424,6 @@ class ProjectionLayer(nn.Module):
         Returns:
             Logits (batch, seq_len, vocab_size)
         """
-        # Ensuring input is on the correct device
-        if x.device != self.device:
-            x = x.to(self.device)
-            
         # (batch, seq_len, d_model) -> (batch, seq_len, vocab_size)
         logits = self.proj(x)
         return F.log_softmax(logits, dim=-1)
@@ -488,8 +437,6 @@ class Transformer(nn.Module):
         self.encoder = encoder
         self.decoder = decoder
         self.projection = projection
-        # Ensuring consistent device handling
-        self.device = device
         
     def forward(self, src, tgt, src_mask=None, tgt_mask=None):
         """
@@ -504,9 +451,6 @@ class Transformer(nn.Module):
         Returns:
             Output logits
         """
-        if isinstance(tgt, torch.Tensor) and tgt.device != self.device:
-            tgt = tgt.to(self.device)
-            
         # Creating target mask if not provided
         if tgt_mask is None:
             tgt_mask = self.decoder.create_target_mask(tgt)
@@ -539,8 +483,8 @@ class Transformer(nn.Module):
         
         batch_size = encoder_output.size(0)
         
-        # Initializing target with start symbol - ensuring correct device
-        ys = torch.ones(batch_size, 1).fill_(start_symbol).long().to(self.device)
+        # Initializing target with start symbol
+        ys = torch.full((batch_size, 1), start_symbol, dtype=torch.long, device=encoder_output.device)
         
         # Generating tokens one by one
         for i in range(max_len-1):
@@ -687,132 +631,61 @@ def build_transformer(config=None):
         from transformer.config import get_config
         config = get_config()
     
-    if 'device' not in config:
-        config['device'] = get_device_config()
-        
-    target_device = config['device']
+    target_device = config.get('device') or get_device_config()
     print(f"Building transformer for device: {target_device}")
     
-    try:
-        tokenizer = get_language_tokenizer(config)
-        vocab_size = len(tokenizer)
-        
-        # Getting max_len for positional encoding - default to max_seq_len if not specified
-        max_len_pe = config.get("max_len_pe", config["max_seq_len"])
+    tokenizer = get_language_tokenizer(config)
+    vocab_size = len(tokenizer)
     
-        # Building encoder
-        encoder = Encoder(
-            d_model=config["d_model"],
-            vocab_size=vocab_size,
-            seq_len=config["max_seq_len"],
-            n_layers=config["num_layers"],
-            h=config["num_heads"],
-            d_ff=config["d_ff"],
-            dropout=config["dropout"],
-            tokenizer_name=tokenizer.name_or_path,  # Using actual tokenizer name
-            max_len_pe=max_len_pe
-        )
-        
-        # Building decoder
-        decoder = Decoder(
-            d_model=config["d_model"],
-            vocab_size=vocab_size,
-            seq_len=config["max_seq_len"],
-            n_layers=config["num_layers"],
-            h=config["num_heads"],
-            d_ff=config["d_ff"],
-            dropout=config["dropout"],
-            max_len_pe=max_len_pe
-        )
-        
-        # Building projection layer
-        projection = ProjectionLayer(config["d_model"], vocab_size)
-        
-        # Building transformer
-        transformer = Transformer(encoder, decoder, projection)
-        
-        # Initializing parameters
-        for p in transformer.parameters():
-            if p.dim() > 1:
-                nn.init.xavier_uniform_(p)
-        
-        # Moving model to the configured device
-        return transformer.to(target_device)
-    except Exception as e:
-        print(f"Error building transformer on {target_device}: {e}")
-        print("Attempting to build on CPU and then move to target device")
-        
-        # Trying to build on CPU first
-        cpu_device = torch.device('cpu')
-        
-        # Getting tokenizer to determine vocab size
-        tokenizer = get_language_tokenizer(config)
-        vocab_size = len(tokenizer)
-        
-        # Getting max_len for positional encoding - default to max_seq_len if not specified
-        max_len_pe = config.get("max_len_pe", config["max_seq_len"])
-        
-        # Forcing CPU device temporarily
-        old_device = device
-        globals()['device'] = cpu_device
-        
-        # Building encoder on CPU
-        encoder = Encoder(
-            d_model=config["d_model"],
-            vocab_size=vocab_size,
-            seq_len=config["max_seq_len"],
-            n_layers=config["num_layers"],
-            h=config["num_heads"],
-            d_ff=config["d_ff"],
-            dropout=config["dropout"],
-            tokenizer_name=tokenizer.name_or_path,
-            max_len_pe=max_len_pe
-        )
-        
-        # Building decoder on CPU
-        decoder = Decoder(
-            d_model=config["d_model"],
-            vocab_size=vocab_size,
-            seq_len=config["max_seq_len"],
-            n_layers=config["num_layers"],
-            h=config["num_heads"],
-            d_ff=config["d_ff"],
-            dropout=config["dropout"],
-            max_len_pe=max_len_pe
-        )
-        
-        # Building projection layer on CPU
-        projection = ProjectionLayer(config["d_model"], vocab_size)
-        
-        # Building transformer on CPU
-        transformer = Transformer(encoder, decoder, projection)
-        
-        # Initializing parameters
-        for p in transformer.parameters():
-            if p.dim() > 1:
-                nn.init.xavier_uniform_(p)
-        
-        # Restore original device
-        globals()['device'] = old_device
-        
-        # Try to move to target device
-        try:
-            print(f"Moving transformer from CPU to {target_device}")
-            return transformer.to(target_device)
-        except Exception as e2:
-            print(f"Failed to move to {target_device}: {e2}")
-            print("Keeping transformer on CPU")
-            return transformer
+    # Getting max_len for positional encoding - default to max_seq_len if not specified
+    max_len_pe = config.get("max_len_pe", config["max_seq_len"])
+
+    # Building encoder
+    encoder = Encoder(
+        d_model=config["d_model"],
+        vocab_size=vocab_size,
+        seq_len=config["max_seq_len"],
+        n_layers=config["num_layers"],
+        h=config["num_heads"],
+        d_ff=config["d_ff"],
+        dropout=config["dropout"],
+        tokenizer_name=tokenizer.name_or_path,  # Using actual tokenizer name
+        max_len_pe=max_len_pe
+    )
+    
+    # Building decoder
+    decoder = Decoder(
+        d_model=config["d_model"],
+        vocab_size=vocab_size,
+        seq_len=config["max_seq_len"],
+        n_layers=config["num_layers"],
+        h=config["num_heads"],
+        d_ff=config["d_ff"],
+        dropout=config["dropout"],
+        max_len_pe=max_len_pe
+    )
+    
+    # Building projection layer
+    projection = ProjectionLayer(config["d_model"], vocab_size)
+    
+    # Building transformer
+    transformer = Transformer(encoder, decoder, projection)
+    
+    # Initializing parameters
+    for p in transformer.parameters():
+        if p.dim() > 1:
+            nn.init.xavier_uniform_(p)
+    
+    # Moving model to the configured device
+    return transformer.to(target_device)
 
 if __name__ == "__main__":
     # Building model
     model = build_transformer()
-    device = get_device_config()
     
     # Testing with some example data
     src_texts = ["Hello, world!", "This is a test."]
     tgt_tokens = torch.ones(2, 5).long() * 101  # Example target tokens
-    tgt_tokens = tgt_tokens.to(device)  # Moving to the correct device
     
     # Running forward pass
     output = model(src_texts, tgt_tokens)
