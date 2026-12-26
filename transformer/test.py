@@ -5,8 +5,8 @@ This test is for the Encoder class. I created it with the help of Gemini 2.5.
 import torch
 import math
 from typing import List, Tuple, Optional
-from model import Transformer, Encoder, Decoder, ProjectionLayer, InputEmbedding, PositionalEncoding # Import all needed
-from config import get_device_config
+from transformer.model import Transformer, Encoder, Decoder, ProjectionLayer, InputEmbedding, PositionalEncoding # Import all needed
+from transformer.config import get_device_config
 
 # Try to use the configured device, but fall back to CPU if there are issues
 try:

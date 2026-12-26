@@ -5,8 +5,8 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 from transformers import AutoTokenizer
 import seaborn as sns
-from config import get_config, get_device_config
-from simplified_model import build_transformer
+from transformer.config import get_config, get_device_config
+from transformer.simplified_model import build_transformer
 
 def visualize_attention(attention_weights, tokens, layer=0, head=0, cmap='viridis', title=None):
     """

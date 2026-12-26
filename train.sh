@@ -87,10 +87,10 @@ fi
 
 if [ -n "$RESUME_CHECKPOINT" ]; then
     echo "Resuming from checkpoint: $RESUME_CHECKPOINT"
-    python transformer/train.py --resume "$RESUME_CHECKPOINT" --lang-pair "$LANG_PAIR" $EPOCHS $LIMIT $DRY_RUN
+    python -m transformer.train --resume "$RESUME_CHECKPOINT" --lang-pair "$LANG_PAIR" $EPOCHS $LIMIT $DRY_RUN
 else
     echo "Starting new training run"
-    python transformer/train.py --lang-pair "$LANG_PAIR" $EPOCHS $LIMIT $DRY_RUN
+    python -m transformer.train --lang-pair "$LANG_PAIR" $EPOCHS $LIMIT $DRY_RUN
 fi
 
 echo "Training complete!"

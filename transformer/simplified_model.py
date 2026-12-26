@@ -5,7 +5,7 @@ import torch.nn.functional as F
 from typing import Optional, List
 from transformers import AutoTokenizer
 
-from config import get_device_config
+from transformer.config import get_device_config
 
 device = get_device_config()
 
@@ -684,7 +684,7 @@ def build_transformer(config=None):
     """
     # If no config provided, getting default from config.py
     if config is None:
-        from config import get_config
+        from transformer.config import get_config
         config = get_config()
     
     if 'device' not in config:
