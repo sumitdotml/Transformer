@@ -1399,7 +1399,8 @@ if __name__ == "__main__":
 
     # Test with some example data
     input_texts = ["Hello, world!", "This is a test."]
-    target_token_ids = torch.randint(0, 32000, (len(input_texts), 10))
+    vocab_size = transformer.decoder.target_embedding.num_embeddings
+    target_token_ids = torch.randint(0, vocab_size, (len(input_texts), 10))
     target_token_ids = target_token_ids.to(device)  # Move to the correct device
     
     # Run forward pass

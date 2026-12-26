@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 
 # Navigate to project root
 cd "$(dirname "$0")"
