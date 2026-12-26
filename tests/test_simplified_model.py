@@ -1,6 +1,7 @@
 import torch
+import torch.nn as nn
 
-from transformer.simplified_model import Decoder
+from transformer.simplified_model import Decoder, build_transformer
 
 
 def make_decoder():
@@ -53,3 +54,58 @@ def test_a_model_moved_with_to_runs_on_the_new_device():
 
     assert output.device.type == "meta"
     assert output.shape == (1, 3, 16)
+
+
+class ScriptedProjection(nn.Module):
+    """
+    Replaces the projection layer and emits a fixed token per sentence and step.
+
+    Args:
+        script (list[list[int]]): Token ids, one row per sentence in the batch.
+        vocab_size (int): Size of the last output dimension.
+    """
+
+    def __init__(self, script, vocab_size=14):
+        super().__init__()
+        self.script = torch.tensor(script)
+        self.vocab_size = vocab_size
+        self.step = 0
+
+    def forward(self, x):
+        tokens = self.script[:, self.step : self.step + 1].expand(-1, x.size(1))
+        self.step += 1
+        return nn.functional.one_hot(tokens, self.vocab_size).float()
+
+
+def test_generation_uses_the_start_and_end_tokens_of_the_tokenizer(config):
+    model = build_transformer(config).eval()
+    model.projection = ScriptedProjection([[5, 6, 3, 7, 7]])
+
+    assert model.generate(["a b"], max_len=6).tolist() == [[2, 5, 6, 3]]
+
+
+def test_a_finished_sentence_stays_finished_while_the_rest_of_the_batch_runs(config):
+    model = build_transformer(config).eval()
+    model.projection = ScriptedProjection([[3, 5, 5, 5, 5], [6, 6, 3, 6, 6]])
+
+    generated = model.generate(["a b", "c d"], max_len=6)
+
+    assert generated.tolist() == [[2, 3, 0, 0], [2, 6, 6, 3]]
+
+
+def test_target_padding_follows_the_tokenizer(config):
+    model = build_transformer(config).eval()
+    model.encoder.pad_token_id = 9
+
+    model(["a b"], torch.tensor([[2, 5, 9, 9]]))
+
+    weights = model.decoder.blocks[0].self_attention.attention_weights
+    assert weights[..., 2:].max() < 1e-6
+
+
+def test_a_source_longer_than_max_seq_len_is_truncated(config):
+    model = build_transformer(config).eval()
+
+    encoder_output, _ = model.encoder(["a " * 40])
+
+    assert encoder_output.shape == (1, config["max_seq_len"], config["d_model"])
