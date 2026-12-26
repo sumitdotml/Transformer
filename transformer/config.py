@@ -67,8 +67,8 @@ def latest_weights_file_path(config):
     weights_files = list(Path(model_folder).glob(model_filename))
     if len(weights_files) == 0:
         return None
-    weights_files.sort()
-    return str(weights_files[-1])
+    # comparing save times because names sort "10" before "9"
+    return str(max(weights_files, key=lambda path: path.stat().st_mtime))
 
 def get_device_config():
     """Get the appropriate device based on availability and configuration"""

@@ -8,7 +8,6 @@ import os
 import datetime
 import time
 import json
-from pathlib import Path
 import argparse
 
 from transformer.config import get_config, get_weights_file_path, latest_weights_file_path, get_device_config
@@ -442,8 +441,7 @@ def main():
         optimizer, 
         mode='min', 
         factor=0.5, 
-        patience=2,
-        verbose=True
+        patience=2
     )
     
     # Training loop variables
@@ -451,6 +449,7 @@ def main():
     train_losses = []
     val_losses = []
     best_val_loss = float('inf')
+    best_model_path = None
     patience_counter = 0
     start_epoch = 0
     
@@ -544,14 +543,16 @@ def main():
         
         # Translating example for demonstration
         if epoch % 1 == 0:
-            example = train_dataset[0]["translation"]["en"]
-            translate_example(model, tokenizer, example, tgt_lang)
+            example = train_dataset[0]["translation"][src_lang]
+            translate_example(model, tokenizer, example, tgt_lang, src_lang)
         
         # Saving model checkpoint
-        save_training_state(
+        model_path, _, _ = save_training_state(
             config, model, optimizer, train_losses, val_losses, 
             epoch+1, weights_dir, timestamp, is_best
         )
+        if is_best:
+            best_model_path = model_path
         
         # Saving training plot every 5 epochs
         if (epoch + 1) % 5 == 0:
@@ -573,19 +574,15 @@ def main():
     final_plot_path = save_training_plot(train_losses, val_losses, plots_dir, timestamp)
     
     # Loading the best model for final evaluation
-    best_model_path = os.path.join(weights_dir, f"best_model_{timestamp}_epoch_*.pth")
-    best_model_files = list(Path(weights_dir).glob(f"best_model_{timestamp}_epoch_*.pth"))
-    
-    if best_model_files:
-        best_model_path = str(best_model_files[0])
+    if best_model_path:
         model.load_state_dict(torch.load(best_model_path))
         print(f"Loaded best model from {best_model_path}")
     
     # Demonstrating translation with the best model
     print("\nTranslation examples with best model:")
-    for i in range(5):
-        example = val_dataset[i]["translation"]["en"]
-        translate_example(model, tokenizer, example, tgt_lang)
+    for i in range(min(5, len(val_dataset))):
+        example = val_dataset[i]["translation"][src_lang]
+        translate_example(model, tokenizer, example, tgt_lang, src_lang)
     
     # Saving final model using both approaches
     final_model_path = os.path.join(weights_dir, f"final_model_{timestamp}.pth")
