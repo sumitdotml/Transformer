@@ -43,17 +43,14 @@ The checkpoint contains all necessary state:
 
 ### Selecting Language Pairs
 
-We can train on different language pairs:
+Only English to Japanese works at the moment, because `train.py` loads English-Japanese datasets for every language pair:
 
 ```bash
 # Train English to Japanese (default)
 ./train.sh
 
-# Train English to German
-./train.sh --lang-pair en-de
-
-# Train any other supported language pair
-./train.sh --lang-pair source-target
+# The same, with the language pair written out
+./train.sh --lang-pair en-ja
 ```
 
 The script will automatically use the language-specific configuration defined in `config.py`.
@@ -175,19 +172,14 @@ config = {
 # Language-specific configuration example
 config["language_pairs"] = {
     "en-ja": {
-        "num_epochs": 20,
+        "num_epochs": 50,
         "batch_size": 16,
-        ...
-    },
-    "en-de": {
-        "num_epochs": 15,
-        "batch_size": 32,
         ...
     }
 }
 ```
 
-To add a new language pair, simply add a new entry to the `language_pairs` dictionary.
+To add a new language pair, add a new entry to the `language_pairs` dictionary. The dataset loading in `train.py` needs to change too, since it is English-Japanese only.
 
 ## Device Handling
 
@@ -229,6 +221,7 @@ The training script supports several command line arguments:
 | `--dry-run`      | Initialize without training       | `--dry-run`                      |
 | `--test-dataset` | Test dataset loading only         | `--test-dataset`                 |
 | `--limit`        | Limit dataset size                | `--limit 1000`                   |
+| `--epochs`       | Override the number of epochs     | `--epochs 5`                     |
 
 ## Using a Trained Model
 
