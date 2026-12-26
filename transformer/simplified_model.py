@@ -168,6 +168,7 @@ class Encoder(nn.Module):
         if self.tokenizer.pad_token is None:
             self.tokenizer.add_special_tokens({"pad_token": "[PAD]"})
         self.pad_token_id = self.tokenizer.pad_token_id
+        self.max_len = max_len_pe
         
     @staticmethod
     def build_encoder_block(d_model, h, d_ff, dropout):
@@ -216,6 +217,7 @@ class Encoder(nn.Module):
             texts,
             padding="longest",
             truncation=True, 
+            max_length=self.max_len,
             return_tensors="pt"
         )
         
@@ -453,7 +455,7 @@ class Transformer(nn.Module):
         """
         # Creating target mask if not provided
         if tgt_mask is None:
-            tgt_mask = self.decoder.create_target_mask(tgt)
+            tgt_mask = self.decoder.create_target_mask(tgt, self.encoder.pad_token_id)
             
         # Encoding the source
         encoder_output, src_mask = self.encoder(src, src_mask)
@@ -465,19 +467,24 @@ class Transformer(nn.Module):
         return self.projection(decoder_output)
     
     @torch.no_grad()
-    def generate(self, src, max_len=50, start_symbol=101, end_symbol=102):
+    def generate(self, src, max_len=50, start_symbol=None, end_symbol=None):
         """
         Generate a sequence using the trained model
         
         Args:
             src: Source input (token IDs or raw text)
             max_len: Maximum length of the generated sequence
-            start_symbol: Start token ID
-            end_symbol: End token ID
+            start_symbol: Start token ID, the tokenizer's [CLS] if not given
+            end_symbol: End token ID, the tokenizer's [SEP] if not given
             
         Returns:
-            Generated sequence
+            Generated sequences (batch, seq_len), padded after the end token
         """
+        tokenizer = self.encoder.tokenizer
+        start_symbol = tokenizer.cls_token_id if start_symbol is None else start_symbol
+        end_symbol = tokenizer.sep_token_id if end_symbol is None else end_symbol
+        pad_token_id = self.encoder.pad_token_id
+        
         # Encoding the source
         encoder_output, src_mask = self.encoder(src, None)
         
@@ -485,11 +492,12 @@ class Transformer(nn.Module):
         
         # Initializing target with start symbol
         ys = torch.full((batch_size, 1), start_symbol, dtype=torch.long, device=encoder_output.device)
+        finished = torch.zeros(batch_size, 1, dtype=torch.bool, device=ys.device)
         
         # Generating tokens one by one
         for i in range(max_len-1):
             # Creating mask for target
-            tgt_mask = self.decoder.create_target_mask(ys)
+            tgt_mask = self.decoder.create_target_mask(ys, pad_token_id)
             
             # Decoding current sequence
             decoder_output = self.decoder(ys, encoder_output, src_mask, tgt_mask)
@@ -497,12 +505,14 @@ class Transformer(nn.Module):
             # Getting next token (last position only)
             logits = self.projection(decoder_output)
             next_word = logits[:, -1].argmax(dim=-1, keepdim=True)
+            next_word = next_word.masked_fill(finished, pad_token_id)
             
             # Appending to target sequence
             ys = torch.cat([ys, next_word], dim=1)
             
             # Stopping if all sequences have end token
-            if (next_word == end_symbol).all():
+            finished |= next_word == end_symbol
+            if finished.all():
                 break
                 
         return ys
