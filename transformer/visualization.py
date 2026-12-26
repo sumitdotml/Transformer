@@ -1,3 +1,4 @@
+import math
 import os
 import torch
 import matplotlib.pyplot as plt
@@ -209,7 +210,7 @@ def visualize_positional_encoding(model, max_len=100):
 
 def plot_attention_patterns(model, text, save_path=None):
     """
-    Create and save a comprehensive visualization of attention patterns.
+    Plot the self-attention weights of every head in the last encoder layer.
     
     Args:
         model: The transformer model
@@ -217,31 +218,23 @@ def plot_attention_patterns(model, text, save_path=None):
         save_path: Path to save the figure
         
     Returns:
-        None
+        Figure object
     """
-    # Tokenize the input
     tokenizer = model.encoder.tokenizer
-    tokens = tokenizer.tokenize(text)
+    display_tokens = tokenizer.convert_ids_to_tokens(tokenizer(text)["input_ids"])
     
-    # Add special tokens for display
-    display_tokens = ['[CLS]'] + tokens + ['[SEP]']
+    with torch.no_grad():
+        model.encoder([text])
+    attention = model.encoder.blocks[-1].self_attention.attention_weights[0].cpu()
+    n_heads = attention.shape[0]
     
-    # Create dummy attention weights for visualization
-    # In a real scenario, you would extract them from the model
-    n_heads = 8
-    seq_len = len(display_tokens)
-    
-    # Create random attention patterns for demonstration
-    # This would be replaced with actual attention extraction in a real model
-    dummy_attention = torch.rand(n_heads, seq_len, seq_len)
-    
-    # Create a 2x4 grid for 8 attention heads
-    fig, axs = plt.subplots(2, 4, figsize=(20, 10))
+    # Create a grid with 4 heads per row
+    fig, axs = plt.subplots(math.ceil(n_heads / 4), 4, figsize=(20, 10))
     axs = axs.flatten()
     
     for h in range(n_heads):
         sns.heatmap(
-            dummy_attention[h].numpy(),
+            attention[h].numpy(),
             xticklabels=display_tokens,
             yticklabels=display_tokens,
             ax=axs[h],
@@ -272,9 +265,11 @@ def main():
     
     # Load configuration
     config = get_config()
+    # picking the English tokenizer over the en-ja default, since the example is English
+    config["lang_pair"] = "en"
     
     # Build model
-    model = build_transformer(config).to(device)
+    model = build_transformer(config).to(device).eval()
     
     # Example text
     text = "Transformers are neural network models that process sequential data."
@@ -284,11 +279,11 @@ def main():
     if not os.path.exists(visualization_dir):
         os.makedirs(visualization_dir)
     save_path = os.path.join(visualization_dir, "attention_patterns.png")
-    fig = plot_attention_patterns(model, text, save_path=save_path if not os.path.exists(save_path) else None)
+    plot_attention_patterns(model, text, save_path=save_path)
     
     # Visualize positional encoding
     fig_pos = visualize_positional_encoding(model)
-    fig_pos.savefig(os.path.join(visualization_dir, "positional_encoding.png") if not os.path.exists(os.path.join(visualization_dir, "positional_encoding.png")) else None)
+    fig_pos.savefig(os.path.join(visualization_dir, "positional_encoding.png"))
     
     print("Visualizations generated successfully!")
 
