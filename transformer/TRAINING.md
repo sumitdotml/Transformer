@@ -110,52 +110,47 @@ The training script (`transformer/train.py`) implements the following features:
 
 ## Output Structure
 
-All outputs are organized with absolute paths to prevent confusion:
+All outputs go under `outputs/`, in the directory the scripts are run from:
 
 ```
-/project_root/
-├── outputs/
-│   ├── demo/                  # Demo outputs
-│   │   ├── training_history_timestamp.png
-│   │   └── transformer_model_timestamp.pth
-│   └── weights/               # Training weights (not used by demo)
-└── transformer/
-    └── training_output/       # Training run outputs
-        └── timestamp_lang-pair/
-            ├── config.json
-            ├── logs/
-            │   └── training_log_timestamp.txt
-            ├── plots/
-            │   └── training_history_timestamp.png
-            └── weights/
-                ├── best_model_timestamp_epoch_10.pth
-                └── ...
+outputs/
+├── demo/                      # Demo outputs
+│   ├── training_history_timestamp.png
+│   └── transformer_model_timestamp.pth
+├── weights/                   # Training weights (not used by demo)
+└── training/                  # Training run outputs
+    └── timestamp_lang-pair/
+        ├── config.json
+        ├── logs/
+        │   └── training_log_timestamp.txt
+        ├── plots/
+        │   └── training_history_timestamp.png
+        └── weights/
+            ├── best_model_timestamp_epoch_10.pth
+            └── ...
 ```
 
 This organization ensures:
 
 1. Demo outputs stay separate from training weights
 2. Each training run has its own timestamped directory
-3. All paths are consistent regardless of where scripts are run from
+3. All paths stay the same as long as the scripts are run from the repo root
 
 ## Directory Structure
 
-The project uses consistent absolute paths to ensure files are always saved in the correct locations:
+The paths are relative to the directory the scripts are run from, which is the repo root in this guide:
 
-- **Demo outputs**: `/project_root/outputs/demo/`
-- **Training weights**: `/project_root/outputs/weights/`
-- **Training run data**: `/project_root/transformer/training_output/{timestamp}_{lang_pair}/`
+- **Demo outputs**: `outputs/demo/`
+- **Training weights**: `outputs/weights/`
+- **Training run data**: `outputs/training/{timestamp}_{lang_pair}/`
 
-These paths are configured in `config.py` and automatically resolved relative to the project root:
+These paths are configured in `config.py`:
 
 ```python
-PROJECT_ROOT = Path(__file__).parent.parent.absolute()
-
 config = {
-    # Paths - using absolute paths for clarity
-    "root_dir": str(PROJECT_ROOT),
-    "model_folder": str(PROJECT_ROOT / "outputs" / "weights"),
-    "demo_dir": str(PROJECT_ROOT / "outputs" / "demo"),
+    "training_dir": os.path.join("outputs", "training"),
+    "model_folder": os.path.join("outputs", "weights"),
+    "demo_dir": os.path.join("outputs", "demo"),
     ...
 }
 ```
@@ -256,11 +251,12 @@ device = get_device_config()
 model = build_transformer(config).to(device)
 
 # Load trained weights from a specific training run
-model.load_state_dict(torch.load("transformer/training_output/20240327_123456/weights/best_model_20240327_123456_epoch_10.pth"))
+model.load_state_dict(torch.load("outputs/training/20240327_123456_en-ja/weights/best_model_20240327_123456_epoch_10.pth"))
 
 # Generate translation
 english_text = "Hello, how are you today?"
-japanese_translation = model.translate(english_text, max_len=100)
+generated_ids = model.generate([english_text], max_len=100)
+japanese_translation = model.encoder.tokenizer.batch_decode(generated_ids, skip_special_tokens=True)[0]
 print(japanese_translation)
 ```
 
@@ -288,7 +284,8 @@ model.load_state_dict(torch.load(weights_path))
 
 # Generate translation
 english_text = "Hello, how are you today?"
-japanese_translation = model.translate(english_text, max_len=100)
+generated_ids = model.generate([english_text], max_len=100)
+japanese_translation = model.encoder.tokenizer.batch_decode(generated_ids, skip_special_tokens=True)[0]
 print(japanese_translation)
 ```
 
@@ -307,4 +304,4 @@ The demo script:
 3. Saves outputs (plots and model) only to the demo directory
 4. Shows example translations
 
-Demo outputs are kept separate from training files and go to `/project_root/outputs/demo/`.
+Demo outputs are kept separate from training files and go to `outputs/demo/`.
