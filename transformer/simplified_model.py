@@ -473,7 +473,7 @@ class Transformer(nn.Module):
         
         Args:
             src: Source input (token IDs or raw text)
-            max_len: Maximum length of the generated sequence
+            max_len: Maximum length of the generated sequence, capped at max_seq_len
             start_symbol: Start token ID, the tokenizer's [CLS] if not given
             end_symbol: End token ID, the tokenizer's [SEP] if not given
             
@@ -484,6 +484,7 @@ class Transformer(nn.Module):
         start_symbol = tokenizer.cls_token_id if start_symbol is None else start_symbol
         end_symbol = tokenizer.sep_token_id if end_symbol is None else end_symbol
         pad_token_id = self.encoder.pad_token_id
+        max_len = min(max_len, self.encoder.max_len)
         
         # Encoding the source
         encoder_output, src_mask = self.encoder(src, None)

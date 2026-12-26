@@ -93,6 +93,14 @@ def test_a_finished_sentence_stays_finished_while_the_rest_of_the_batch_runs(con
     assert generated.tolist() == [[2, 3, 0, 0], [2, 6, 6, 3]]
 
 
+def test_generation_stops_at_max_seq_len(config):
+    model = build_transformer(config).eval()
+
+    generated = model.generate(["a b"], max_len=40, end_symbol=-1)
+
+    assert generated.shape == (1, config["max_seq_len"])
+
+
 def test_target_padding_follows_the_tokenizer(config):
     model = build_transformer(config).eval()
     model.encoder.pad_token_id = 9
