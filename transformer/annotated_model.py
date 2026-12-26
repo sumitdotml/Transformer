@@ -1,6 +1,6 @@
 """
 This file is a more robust implementation of the transformer model.
-A slightly shorter version (while ensuring the same functionality) can be found in `simplified_model.py`.
+A slightly shorter version (while ensuring the same functionality) can be found in `model.py`.
 """
 
 import math
