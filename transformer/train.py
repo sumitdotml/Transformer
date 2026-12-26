@@ -553,7 +553,7 @@ def main():
     
     # Loading the best model for final evaluation
     if best_model_path:
-        model.load_state_dict(torch.load(best_model_path))
+        model.load_state_dict(torch.load(best_model_path, map_location=device))
         print(f"Loaded best model from {best_model_path}")
     
     # Demonstrating translation with the best model
