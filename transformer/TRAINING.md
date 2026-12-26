@@ -64,13 +64,13 @@ For testing and development, several flags are available:
 
 ```bash
 # Test only dataset loading without training (useful for dataset verification)
-python transformer/train.py --test-dataset
+python -m transformer.train --test-dataset
 
 # Limit the dataset size for faster experimentation
-python transformer/train.py --limit 1000
+python -m transformer.train --limit 1000
 
 # Initialize model and configuration without training (dry run)
-python transformer/train.py --dry-run
+python -m transformer.train --dry-run
 ```
 
 ## Dataset Handling
@@ -86,10 +86,10 @@ The prioritization ensures we always get the best available dataset. Example:
 
 ```bash
 # Use the opus-100 dataset with 1000 examples
-python transformer/train.py --limit 1000
+python -m transformer.train --limit 1000
 
 # View sample data from the dataset
-python transformer/train.py --test-dataset
+python -m transformer.train --test-dataset
 ```
 
 ## Training Details
@@ -217,10 +217,10 @@ config = {
 If we prefer not to use the script, we can manually run:
 
 ```bash
-python transformer/train.py
+python -m transformer.train
 
 # With custom options
-python transformer/train.py --lang-pair en-ja --limit 10000
+python -m transformer.train --lang-pair en-ja --limit 10000
 ```
 
 ## Common Command Line Options
@@ -297,7 +297,7 @@ print(japanese_translation)
 For demonstration purposes, we can use the demo script:
 
 ```bash
-python transformer/demo.py
+python -m transformer.demo
 ```
 
 The demo script:
