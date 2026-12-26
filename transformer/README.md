@@ -32,7 +32,7 @@ The demonstration shows that the model can:
 
 Since this is an untrained model, the generated sequences aren't meaningful translations - they're just demonstrating the functionality of the architecture itself. With proper training, this model could be used for translation, summarization, or other sequence-to-sequence tasks.
 
-I did try the quick demo with a small sample of the WMT14 dataset; it's not good and it's totally expected since the training was done with cpu and took only a minute or so.
+I did try the quick demo with a small sample of the WMT14 dataset (English to German back then). It's not good and it's totally expected since the training was done with cpu and took only a few minutes. The simplified model also had an inverted decoder mask at that point, so the decoder was looking at the future tokens and the padding. The mask is fixed now, but the plot and the screenshot below are still from the old run.
 
 ![Quick Demo Training History](./demo/training_history.png)
 <a href="./demo/training_history.png">Quick Demo Training History</a>
