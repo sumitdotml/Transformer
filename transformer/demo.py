@@ -1,49 +1,16 @@
 import torch
 import torch.nn as nn
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import DataLoader
 from datasets import load_dataset
 from tqdm import tqdm
 import matplotlib.pyplot as plt
 import os
-import datetime
 
 # Import configuration and model building functions
 from transformer.config import get_config, get_weights_file_path, get_device_config
+from transformer.dataset import TranslationDataset
 from transformer.model import build_transformer
-
-class TranslationDataset(Dataset):
-    """Custom dataset for machine translation"""
-    
-    def __init__(self, dataset, tokenizer, src_lang, tgt_lang, max_length=128):
-        self.dataset = dataset
-        self.tokenizer = tokenizer
-        self.src_lang = src_lang
-        self.tgt_lang = tgt_lang
-        self.max_length = max_length
-        
-    def __len__(self):
-        return len(self.dataset)
-        
-    def __getitem__(self, idx):
-        # Get source and target texts
-        src_text = self.dataset[idx]["translation"][self.src_lang]
-        tgt_text = self.dataset[idx]["translation"][self.tgt_lang]
-        
-        
-        # Tokenizing target text (need token ids here for input to decoder)
-        tgt_tokens = self.tokenizer(
-            tgt_text,
-            padding="max_length",
-            truncation=True,
-            max_length=self.max_length,
-            return_tensors="pt"
-        )
-        
-        return {
-            "src_text": src_text,
-            "tgt_text": tgt_text,
-            "tgt_tokens": tgt_tokens["input_ids"].squeeze()
-        }
+from transformer.training_utils import evaluate, get_timestamp
 
 def train_epoch(model, data_loader, optimizer, criterion, device):
     """Train model for one epoch"""
@@ -81,34 +48,6 @@ def train_epoch(model, data_loader, optimizer, criterion, device):
         
     return total_loss / len(data_loader)
 
-def evaluate(model, data_loader, criterion, device):
-    """Evaluate model on validation dataset"""
-    model.eval()
-    total_loss = 0
-    
-    with torch.no_grad():
-        for batch in tqdm(data_loader, desc="Evaluating"):
-            # Getting source and target
-            src_texts = batch["src_text"]
-            tgt_tokens = batch["tgt_tokens"].to(device)
-            
-            # Shifting targets for teacher forcing
-            input_tgt = tgt_tokens[:, :-1]
-            output_tgt = tgt_tokens[:, 1:]
-            
-            # Forward pass
-            output = model(src_texts, input_tgt)
-            
-            # Reshaping output and target for loss calculation
-            output = output.reshape(-1, output.size(-1))
-            output_tgt = output_tgt.reshape(-1)
-            
-            # Calculating loss
-            loss = criterion(output, output_tgt)
-            total_loss += loss.item()
-            
-    return total_loss / len(data_loader)
-
 def translate_example(model, tokenizer, text, tgt_lang, src_lang="en", max_len=50):
     """Translate a single text example"""
     model.eval()
@@ -123,10 +62,6 @@ def translate_example(model, tokenizer, text, tgt_lang, src_lang="en", max_len=5
     print(f"{src_lang}: {text}")
     print(f"{tgt_lang}: {generated_text[0]}")
     return generated_text[0]
-
-def get_timestamp():
-    """Get current timestamp string for file naming"""
-    return datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
 
 def main():
     device = get_device_config()
